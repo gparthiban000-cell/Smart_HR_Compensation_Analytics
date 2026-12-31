@@ -1,27 +1,39 @@
+
 import os
 import pandas as pd
 from pathlib import Path
 from dotenv import load_dotenv
 from sqlalchemy import create_engine, URL
 
-load_dotenv(Path(__file__).with_name(".env"))
+# Project paths
+BASE_DIR = Path(__file__).resolve().parent
+DATA_DIR = BASE_DIR / "datasets"
+CA_CERT = BASE_DIR / "certificates" / "ca.pem"
 
+# Load environment variables
+load_dotenv(BASE_DIR / ".env")
+
+# TiDB connection
 connection_url = URL.create(
     drivername="mysql+mysqlconnector",
     username=os.getenv("DB_USER"),
     password=os.getenv("DB_PASSWORD"),
     host=os.getenv("DB_HOST"),
-    port=int(os.getenv("DB_PORT", "3306")),
+    port=int(os.getenv("DB_PORT", "4000")),
     database=os.getenv("DB_NAME")
 )
 
-engine = create_engine(connection_url)
+engine = create_engine(
+    connection_url,
+    connect_args={
+        "ssl_ca": str(CA_CERT),
+        "ssl_verify_cert": True,
+        "ssl_verify_identity": True
+    },
+    pool_pre_ping=True
+)
 
-# Get datasets folder location
-BASE_DIR = Path(__file__).resolve().parent
-DATA_DIR = BASE_DIR / "datasets"
-
-# CSV files and MySQL table names
+# CSV files and database table names
 files = {
     "department": "department.csv",
     "employee": "employee.csv",
@@ -31,8 +43,9 @@ files = {
     "payroll": "payroll.csv"
 }
 
-# Import datasets into MySQL
 try:
+    with engine.connect() as connection:
+        print("TiDB database connection successful!")
 
     for table_name, filename in files.items():
 
@@ -57,7 +70,6 @@ try:
     print("\nAll six datasets imported successfully!")
 
 except Exception as e:
-
     print("\nImport Error:", e)
 
 finally:
